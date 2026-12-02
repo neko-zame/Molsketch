@@ -28,6 +28,8 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QUrl>
+#include "errormessage.h"
 #include <QUrlQuery>
 #include <librarymodel.h>
 #include <moleculemodelitem.h>
@@ -116,10 +118,12 @@ void WikiQueryWidget::processMoleculeQuery(QNetworkReply *reply) {
 
   qDebug("Network error code: %d", reply->error());
   if (reply->error() != QNetworkReply::NoError) {
-    QMessageBox::critical(0, "Network error",
-                          "Error occurred while trying to obtain data from Wikidata.\n"
-                                           "Error code: " + QString::number(reply->error())
-                          + " (check QNetworkReply)");
+    ErrorMessage::show(this,
+                       tr("Could not search Wikidata."),
+                       tr("Check your internet connection and try again. If you are behind a proxy or firewall, "
+                          "make sure that %1 can be reached (the address can be changed in File > Preferences > Open Babel).")
+                         .arg(QUrl(queryUrl).host()),
+                       tr("%1 (network error %2)").arg(reply->errorString()).arg(reply->error()));
     return;
   }
 

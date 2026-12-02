@@ -95,6 +95,10 @@ namespace Molsketch {
     // via QGraphicsScene::items() for each bond made painting quadratic.
     QList<Bond*> renderPassBonds;
     int renderPassDepth = 0;
+    // Kept across clear() (see MolScene::clear())
+    bool gridVisible = false;
+    bool pageFrameVisible = true;
+    QPageLayout pageLayout{QPageSize(QPageSize::A4), QPageLayout::Portrait, QMarginsF(10, 10, 10, 10), QPageLayout::Millimeter};
 
     privateData(MolScene* scene, SceneSettings* settings)
       : privateData(new QUndoStack(scene), scene, settings)
@@ -117,7 +121,6 @@ namespace Molsketch {
       inputItem->setFlags(inputItem->flags() & ~QGraphicsItem::ItemIsSelectable);
       selectionRectangle->setPen(QPen(Qt::blue,0,Qt::DashLine));
       selectionRectangle->setZValue(INFINITY);
-      connect(scene, SIGNAL(sceneRectChanged(QRectF)), scene, SLOT(updateGrid(QRectF)));
     }
 
     ~privateData()
@@ -127,7 +130,7 @@ namespace Molsketch {
       if (stack) stack->disconnect(); // Stack should be deleted by scene (it's a child anyway) as it may be transferred to new private data
     }
 
-    bool gridOn() const { return grid->scene(); }
+    bool gridOn() const { return gridVisible; }
 
     void moveDragItem(QGraphicsSceneDragDropEvent* event) {
       if (!dragItem) return;
@@ -200,7 +203,10 @@ namespace Molsketch {
       m_renderMode(RenderLabels),
       d(new privateData(this, nullptr == settings ? new SceneSettings(SettingsFacade::transientSettings(), this) : settings))
   {
-    setSceneRect(QRectF(-5000,-5000,10000,10000));
+    // The scrollable area follows the drawing (see updateSceneRect()) instead of a fixed 10000x10000 area
+    connect(this, &QGraphicsScene::changed, this, &MolScene::updateSceneRect);
+    connect(d->settings->bondLength(), &DoubleSettingsItem::updated, this, [this] { update(); updateSceneRect(); }); // page size depends on it
+    updateSceneRect();
     connect(this, &MolScene::selectionChanged, this, &MolScene::selectionSlot);
     connect(QApplication::clipboard(), &QClipboard::dataChanged, this, &MolScene::clipboardChanged);
   }
@@ -355,10 +361,16 @@ namespace Molsketch {
     auto undoStack = d->stack; // TODO don't delete the privateData instead
     undoStack->clear();
     SceneSettings *settings = d->settings;
+    const bool gridVisible = d->gridVisible, pageFrameVisible = d->pageFrameVisible;
+    const QPageLayout pageLayout = d->pageLayout;
     d->stack = nullptr;
     delete d; // TODO this seems a little extreme and dangerous!
     QGraphicsScene::clear();
     d = new privateData(undoStack, this, settings);
+    d->gridVisible = gridVisible;
+    d->pageFrameVisible = pageFrameVisible;
+    d->pageLayout = pageLayout;
+    updateSceneRect();
   }
 
   QByteArray MolScene::toSvg()
@@ -440,8 +452,9 @@ namespace Molsketch {
 
   void MolScene::setGrid(bool on)
   {
-    if (on) addItem(d->grid);
-    else removeItem(d->grid);
+    // The grid is painted as background (see drawBackground()), only where it is visible
+    d->gridVisible = on;
+    update();
   }
 
   XmlObjectInterface *MolScene::produceChild(const QString &childName, const QXmlStreamAttributes &attributes)
@@ -542,8 +555,81 @@ namespace Molsketch {
     return result;
   }
 
+  QRectF MolScene::contentRect() const {
+    QRectF result;
+    for (auto item : items())
+      if (!item->parentItem() && item->isVisible() && dynamic_cast<graphicsItem*>(item))
+        result |= item->sceneBoundingRect();
+    return result;
+  }
+
+  qreal MolScene::millimetersPerUnit() const {
+    static const qreal acsBondLengthMm = 25.4 * 14.4 / 72.; // 14.4 pt = 5.08 mm
+    const qreal bondLength = d->settings->bondLength()->get();
+    return acsBondLengthMm / (bondLength > 0 ? bondLength : 40.);
+  }
+
+  QRectF MolScene::pageRect() const {
+    const QSizeF size = d->pageLayout.fullRect(QPageLayout::Millimeter).size() / millimetersPerUnit();
+    return QRectF(QPointF(-size.width() / 2., -size.height() / 2.), size);
+  }
+
+  QRectF MolScene::printableRect() const {
+    const QMarginsF margins = d->pageLayout.margins(QPageLayout::Millimeter) / millimetersPerUnit();
+    return pageRect().marginsRemoved(margins);
+  }
+
+  QPageLayout MolScene::pageLayout() const {
+    return d->pageLayout;
+  }
+
+  void MolScene::setPageLayout(const QPageLayout &layout) {
+    d->pageLayout = layout;
+    update();
+    updateSceneRect();
+  }
+
+  bool MolScene::pageFrameVisible() const {
+    return d->pageFrameVisible;
+  }
+
+  void MolScene::setPageFrameVisible(bool visible) {
+    d->pageFrameVisible = visible;
+    update();
+    updateSceneRect();
+  }
+
+  void MolScene::updateSceneRect() {
+    QRectF wanted = contentRect();
+    if (d->pageFrameVisible || wanted.isEmpty()) wanted |= pageRect();
+    const qreal margin = qMax(wanted.width(), wanted.height()) / 4. + 100.; // room to keep drawing around the content
+    wanted.adjust(-margin, -margin, margin, margin);
+    for (auto view : views())
+      wanted |= view->mapToScene(view->viewport()->rect()).boundingRect();
+    if (QApplication::mouseButtons() != Qt::NoButton)
+      wanted |= sceneRect(); // never shrink while dragging (the view would jump)
+    if (wanted != sceneRect()) setSceneRect(wanted);
+  }
+
   void MolScene::drawBackground(QPainter *painter, const QRectF &rect) {
     QGraphicsScene::drawBackground(painter, rect);
+    // Page frame and grid are shown on screen only, never in exported images, SVG or print
+    if (painter->device() && painter->device()->devType() == QInternal::Widget) {
+      if (d->pageFrameVisible) {
+        painter->save();
+        painter->fillRect(rect, QColor(0xe6, 0xe6, 0xe6));
+        const QRectF page = pageRect();
+        const qreal pixel = 1. / qMax(painter->worldTransform().m11(), 1e-6);
+        painter->fillRect(page.translated(3 * pixel, 3 * pixel), QColor(0, 0, 0, 40)); // shadow
+        painter->fillRect(page, Qt::white);
+        painter->setPen(QPen(QColor(0xa0, 0xa0, 0xa0), 0));
+        painter->drawRect(page);
+        painter->setPen(QPen(QColor(0xc8, 0xc8, 0xc8), 0, Qt::DashLine));
+        painter->drawRect(printableRect());
+        painter->restore();
+      }
+      if (d->gridVisible) d->grid->draw(painter, rect);
+    }
     if (d->renderPassDepth == 0) d->renderPassBonds = bonds(); // collect before marking the pass as active
     ++d->renderPassDepth;
   }

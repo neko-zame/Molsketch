@@ -28,6 +28,14 @@
 #include <QStatusBar>
 #include <QProgressBar>
 #include <QPrintPreviewDialog>
+#include <QPageSetupDialog>
+#include <QPrinter>
+#include <QDockWidget>
+#include <QUndoView>
+#include "fileformatfilters.h"
+#include "errormessage.h"
+#include <QComboBox>
+#include <QLineEdit>
 #include <QMenuBar>
 #include <actions/lineupaction.h>
 
@@ -103,7 +111,8 @@ MainWindow::MainWindow(ApplicationSettings *appSetttings)
   menuBar()->addMenu(actionContainer->createEditMenu(this));
   addToolBar(actionContainer->createEditToolBar(this));
 
-  menuBar()->addMenu(actionContainer->createViewMenu(this));
+  auto viewMenu = actionContainer->createViewMenu(this);
+  menuBar()->addMenu(viewMenu);
   addToolBar(actionContainer->createZoomToolBar(this));
 
   addToolBar(actionContainer->createDrawingToolBar(m_molView->scene(), this));
@@ -132,6 +141,34 @@ MainWindow::MainWindow(ApplicationSettings *appSetttings)
   addDockWidget(Qt::LeftDockWidgetArea, propertiesDock);
   connect(m_molView->scene(), &MolScene::selectionChanged, propertiesDock, &PropertiesDock::selectionChanged);
   emit m_molView->scene()->selectionChanged();
+
+  // Undo history: shows every editing step; clicking an entry returns to that state
+  auto historyDock = new QDockWidget(tr("Edit history"), this);
+  historyDock->setObjectName("edit-history-dock");
+  auto undoView = new QUndoView(m_molView->scene()->stack(), historyDock);
+  undoView->setEmptyLabel(tr("<initial state>"));
+  historyDock->setWidget(undoView);
+  addDockWidget(Qt::RightDockWidgetArea, historyDock);
+  historyDock->hide();
+
+  // Page (paper) shown on the canvas
+  m_molView->scene()->setPageLayout(settings->pageLayout());
+  m_molView->scene()->setPageFrameVisible(settings->pageFrameVisible());
+  auto pageFrameAction = new QAction(tr("Show &Page"), this);
+  pageFrameAction->setCheckable(true);
+  pageFrameAction->setChecked(settings->pageFrameVisible());
+  pageFrameAction->setStatusTip(tr("Show the page that is printed (real size: a bond is 5.08 mm, as in the ACS style)"));
+  connect(pageFrameAction, &QAction::toggled, this, [this](bool visible) {
+    m_molView->scene()->setPageFrameVisible(visible);
+    settings->setPageFrameVisible(visible);
+  });
+  viewMenu->addSeparator();
+  viewMenu->addAction(pageFrameAction);
+
+  // Show/hide the panels from the View menu
+  viewMenu->addSeparator();
+  for (auto dock : findChildren<QDockWidget*>(QString(), Qt::FindDirectChildrenOnly))
+    viewMenu->addAction(dock->toggleViewAction());
 
   createStatusBar();
   createToolBarContextMenuOptions();
@@ -171,22 +208,48 @@ void MainWindow::newFile() {
 
 void MainWindow::open()
 {
-  QStringList readableFormats;
-  readableFormats << MSK_MSM_FORMATS << obabelLoader->inputFormats();
+  const QStringList filters = FileFormatFilters::openFilters(MSK_MSM_FORMATS, obabelLoader->inputFormats());
+  QString selectedFilter = settings->getLastOpenFilter();
+  if (!filters.contains(selectedFilter)) selectedFilter = filters.first(); // "All supported files"
   QString fileName = QFileDialog::getOpenFileName(this,
                                                   tr("Open"),
                                                   settings->lastPath(),
-                                                  readableFormats.join(";;"));
+                                                  filters.join(";;"),
+                                                  &selectedFilter);
   if (fileName.isEmpty()) return;
+  settings->setLastOpenFilter(selectedFilter);
 
   openFile(fileName);
+}
+
+namespace {
+  // Why a file cannot be read or written, in user terms (empty if no obvious reason).
+  QString fileProblem(const QString &fileName, bool forWriting) {
+    const QFileInfo info(fileName);
+    if (!forWriting) {
+      if (!info.exists()) return MainWindow::tr("The file does not exist (anymore).");
+      if (!info.isReadable()) return MainWindow::tr("You do not have permission to read this file.");
+      return QString();
+    }
+    const QFileInfo folder(info.absolutePath());
+    if (!folder.exists()) return MainWindow::tr("The folder \"%1\" does not exist.").arg(QDir::toNativeSeparators(folder.absoluteFilePath()));
+    if (info.exists() && !info.isWritable()) return MainWindow::tr("The file is write-protected or opened by another program.");
+    if (!info.exists() && !folder.isWritable()) return MainWindow::tr("You do not have permission to write to this folder.");
+    return QString();
+  }
+
+  QString displayName(const QString &fileName) {
+    return QFileInfo(fileName).fileName();
+  }
 }
 
 void MainWindow::readToSceneUsingOpenBabel(const QString& fileName) {
   std::ifstream inputFileStream(fileName.toStdString());
   if (!inputFileStream.is_open()) {
-    qCritical() << "Could not open file. Filename: " + fileName;
-    QMessageBox::critical(this, tr(PROGRAM_NAME), tr("Could not open file.")) ;
+    ErrorMessage::show(this,
+                       tr("Could not open \"%1\".").arg(displayName(fileName)) + " " + fileProblem(fileName, false),
+                       tr("Check that the file exists and that you may read it, then try again."),
+                       QDir::toNativeSeparators(fileName));
     return;
   }
 
@@ -194,8 +257,17 @@ void MainWindow::readToSceneUsingOpenBabel(const QString& fileName) {
                                          fileName.toStdString(),
                                          settings->bondLength()->get()); // TODO add coordinates if format does not supply them (e.g. InChI)
   if (!mol) {
-    qCritical() << "Could not read file using OpenBabel. Filename: " + fileName;
-    QMessageBox::critical(this, tr(PROGRAM_NAME), tr("Could not open file using OpenBabel.")) ;
+    if (obabelLoader->inputFormats().isEmpty())
+      ErrorMessage::show(this,
+                         tr("Could not open \"%1\": OpenBabel, which is needed for this file type, is not available.").arg(displayName(fileName)),
+                         tr("Check the OpenBabel settings in File > Preferences > Open Babel, or open a Molsketch (*.msk) file instead."),
+                         QDir::toNativeSeparators(fileName));
+    else
+      ErrorMessage::show(this,
+                         tr("OpenBabel could not read \"%1\".").arg(displayName(fileName)),
+                         tr("The file may be damaged, contain no molecule, or have a file extension that does not match its content. "
+                            "Try saving it in another format (e.g. MDL MOL) in the program that created it."),
+                         QDir::toNativeSeparators(fileName));
     return;
   }
 
@@ -211,11 +283,19 @@ void MainWindow::openFile(const QString& fileName) {
   }
 
   settings->setLastPath(QFileInfo(fileName).path());
+  auto reportMskProblem = [this, &fileName](const QString &problem) {
+    if (problem.isEmpty()) return;
+    ErrorMessage::show(this,
+                       tr("Could not read \"%1\" completely.").arg(displayName(fileName)),
+                       tr("The file may be damaged or have been written by an incompatible program. "
+                          "Anything shown may be incomplete; save under a new name to keep what could be read."),
+                       QDir::toNativeSeparators(fileName) + "\n" + problem);
+  };
   if (fileName.endsWith(MSM_MOLECULE_FORMAT)) {
     QMessageBox::warning(this, tr("Molecule"), tr("File is an individual molecule,\nif you want to save it, use the molecule properties!"));
-    readMskFile(fileName, m_molView->scene());
+    reportMskProblem(readMskFile(fileName, m_molView->scene()));
   } else {
-    if (fileName.endsWith(MSK_NATIVE_FORMAT)) readMskFile(fileName, m_molView->scene());
+    if (fileName.endsWith(MSK_NATIVE_FORMAT)) reportMskProblem(readMskFile(fileName, m_molView->scene()));
     else readToSceneUsingOpenBabel(fileName);
     setCurrentFile(fileName);
   }
@@ -225,7 +305,10 @@ void MainWindow::openFile(const QString& fileName) {
 bool MainWindow::saveFile(const QString& fileName) {
   if (fileName.endsWith(".msk")) {
       if (!writeMskFile(fileName, m_molView->scene())) {
-        QMessageBox::warning(this, tr("Saving file failed!"), tr("Could not save file '%1'.").arg(fileName));
+        ErrorMessage::show(this,
+                           tr("Could not save \"%1\".").arg(displayName(fileName)) + " " + fileProblem(fileName, true),
+                           tr("Your drawing has not been saved. Use File > Save As... to save it under another name or in another folder."),
+                           QDir::toNativeSeparators(fileName));
         return false;
       }
   } else {
@@ -233,7 +316,10 @@ bool MainWindow::saveFile(const QString& fileName) {
     auto scene = m_molView->scene();
     std::ofstream output(fileName.toStdString());
     if (!output.is_open()) {
-      QMessageBox::warning(0, tr("Could not save"), tr("Could not save file '%1'.").arg(fileName));
+      ErrorMessage::show(this,
+                         tr("Could not save \"%1\".").arg(displayName(fileName)) + " " + fileProblem(fileName, true),
+                         tr("Your drawing has not been saved. Use File > Save As... to save it under another name or in another folder."),
+                         QDir::toNativeSeparators(fileName));
       return false ;
     }
     if (!obabelLoader->saveFile(&output,
@@ -242,7 +328,11 @@ bool MainWindow::saveFile(const QString& fileName) {
                                 threeD,
                                 scene->settings()->autoAddHydrogen(),
                                 scene->settings()->bondLength()->get())) {
-      QMessageBox::warning(0, tr("Could not save"), tr("Could not save file '%1' using OpenBabel.").arg(fileName));
+      ErrorMessage::show(this,
+                         tr("OpenBabel could not save \"%1\" in this format.").arg(displayName(fileName)),
+                         tr("Your drawing has not been saved in this format. Save it as a Molsketch file (*.msk) to keep all of it, "
+                            "or try another format such as MDL MOL. Check the OpenBabel settings in File > Preferences > Open Babel."),
+                         QDir::toNativeSeparators(fileName));
       return false ;
     }
   }
@@ -276,19 +366,20 @@ bool MainWindow::autoSave()
 }
 
 bool MainWindow::saveAs() {
-  QString filter = MSK_FORMAT;
-  QStringList supportedFormats;
-  supportedFormats << MSK_FORMAT << obabelLoader->outputFormats();
+  const QStringList supportedFormats = FileFormatFilters::saveFilters(MSK_FORMAT, obabelLoader->outputFormats());
+  QString filter = settings->getLastSaveFilter();
+  if (!supportedFormats.contains(filter)) filter = MSK_FORMAT;
   QString fileName = QFileDialog::getSaveFileName(this,
                                                   tr("Save as"),
                                                   settings->lastPath(),
                                                   supportedFormats.join(";;"),
                                                   &filter);
   if (fileName.isEmpty()) return false;
-  if (MSK_FORMAT == filter
-      && QFileInfo(fileName).suffix().isEmpty()
-      && !QFileInfo(fileName + MSK_NATIVE_FORMAT).exists())
-    fileName += MSK_NATIVE_FORMAT;
+  settings->setLastSaveFilter(filter);
+  // Without an extension, the format cannot be determined: use the selected file type's
+  const QStringList filterExtensions = FileFormatFilters::extensions(filter);
+  if (QFileInfo(fileName).suffix().isEmpty() && !filterExtensions.isEmpty())
+    fileName += "." + filterExtensions.first();
 
   settings->setLastPath(QFileInfo(fileName).path());
 
@@ -326,7 +417,14 @@ bool MainWindow::exportDoc()
   if (fileName.endsWith(".svg")) return Molsketch::saveToSVG(fileName, m_molView->scene());
 
   if (!Molsketch::exportFile(fileName,m_molView->scene(), settings->pixelScalingFactor())) {
-    QMessageBox::critical(this,tr(PROGRAM_NAME),tr("Error while exporting file"),QMessageBox::Ok,QMessageBox::Ok);
+    const QString problem = fileProblem(fileName, true);
+    ErrorMessage::show(this,
+                       tr("Could not export \"%1\".").arg(displayName(fileName)) + " " + problem,
+                       problem.isEmpty()
+                         ? tr("Use one of the image types offered in the export dialog (PNG, JPEG, BMP or SVG). "
+                              "If the drawing is very large, reduce \"Scaling for bitmap export\" in File > Preferences.")
+                         : tr("Choose another name or folder and export again."),
+                       QDir::toNativeSeparators(fileName));
     return false;
   }
   return true;
@@ -338,7 +436,10 @@ void MainWindow::paintSceneOn (QPrinter *printer) {
 
 bool MainWindow::print()
 {
-  QPrintPreviewDialog printPreview;
+  QPrinter printer(QPrinter::HighResolution);
+  printer.setPageLayout(m_molView->scene()->pageLayout()); // the page shown on the canvas
+  printer.setFullPage(true);
+  QPrintPreviewDialog printPreview(&printer, this);
   connect(&printPreview, SIGNAL(paintRequested(QPrinter * )), this, SLOT(paintSceneOn(QPrinter *)));
 
   printPreview.exec ();
@@ -418,7 +519,10 @@ void MainWindow::createFileMenuAndToolBar() {
   fileMenu->addActions(QList<QAction*>{ newAction, openAction, saveAction,
                         ActionContainer::generateAction("document-save-as", ":icons/document-save-as.svg", tr("Save &As..."), tr("Ctrl+Shift+S"), tr("Save the document under a new name"), this, &MainWindow::saveAs)});
   fileMenu->addSeparator();
-  fileMenu->addActions({ exportAction, printAction });
+  auto pageSetupAction = new QAction(tr("Page Set&up..."), this);
+  pageSetupAction->setStatusTip(tr("Choose the paper size, orientation and margins (shown as the page on the canvas)"));
+  connect(pageSetupAction, &QAction::triggered, this, &MainWindow::pageSetup);
+  fileMenu->addActions({ exportAction, pageSetupAction, printAction });
   fileMenu->addSeparator();
   fileMenu->addAction(ActionContainer::generateAction("preferences-system", ":icons/preferences-system.svg", tr("Pre&ferences..."), "Ctrl+,", tr("Edit your preferences"), this, &MainWindow::editPreferences)
         );
@@ -441,6 +545,31 @@ void MainWindow::createStatusBar()
   statusFont.setPixelSize(12);
   statusBar()->setFont(statusFont);
 #endif
+
+  // Zoom level: shows the current zoom and lets the user pick or type one
+  auto zoomBox = new QComboBox(statusBar());
+  zoomBox->setObjectName("zoom-box");
+  zoomBox->setEditable(true);
+  zoomBox->setInsertPolicy(QComboBox::NoInsert);
+  zoomBox->setToolTip(tr("Zoom level (pick a value or type a percentage)"));
+  for (int percent : {25, 50, 75, 100, 150, 200, 400, 800})
+    zoomBox->addItem(QString("%1%").arg(percent), percent / 100.);
+  zoomBox->addItem(tr("Fit"), 0.); // 0: fit the drawing into the window
+  zoomBox->setMinimumContentsLength(6);
+  auto showZoom = [zoomBox](qreal factor) { zoomBox->setEditText(QString("%1%").arg(qRound(factor * 100))); };
+  auto applyZoom = [this, zoomBox, showZoom](const QString &text) {
+    const int index = zoomBox->findText(text);
+    if (index >= 0 && zoomBox->itemData(index).toDouble() == 0.) { m_molView->zoomFit(); return; }
+    bool ok = false;
+    const double percent = QString(text).remove('%').trimmed().toDouble(&ok);
+    if (ok && percent > 0) m_molView->setZoom(percent / 100.);
+    else showZoom(m_molView->zoomFactor()); // invalid input: show the current zoom again
+  };
+  connect(zoomBox, QOverload<int>::of(&QComboBox::activated), this, [zoomBox, applyZoom](int index) { applyZoom(zoomBox->itemText(index)); });
+  connect(zoomBox->lineEdit(), &QLineEdit::editingFinished, this, [zoomBox, applyZoom] { applyZoom(zoomBox->currentText()); });
+  connect(m_molView, &MolView::zoomChanged, zoomBox, showZoom);
+  showZoom(m_molView->zoomFactor());
+  statusBar()->addPermanentWidget(zoomBox);
 
   Indicator *openBabelIndicator = new Indicator(tr("OpenBabel"), statusBar());
   openBabelIndicator->setToolTip(tr("Indicates if OpenBabel was found and could be loaded.\n"
@@ -535,6 +664,16 @@ void MainWindow::setCurrentFile(const QString &fileName)
 
   // Setting the windowtitle
   setWindowTitle(tr("%1[*] - %2").arg(shownName).arg(tr(PROGRAM_NAME))); // TODO use windowFilePath instead
+}
+
+void MainWindow::pageSetup()
+{
+  QPrinter printer;
+  printer.setPageLayout(m_molView->scene()->pageLayout());
+  QPageSetupDialog dialog(&printer, this);
+  if (dialog.exec() != QDialog::Accepted) return;
+  m_molView->scene()->setPageLayout(printer.pageLayout());
+  settings->setPageLayout(printer.pageLayout());
 }
 
 void MainWindow::editPreferences()

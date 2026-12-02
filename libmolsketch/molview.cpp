@@ -23,6 +23,7 @@
 #include <QDebug>
 #include <QGraphicsScene>
 #include <QWheelEvent>
+#include <QResizeEvent>
 #include <QNativeGestureEvent>
 #include <QApplication>
 #include <QScrollBar>
@@ -55,6 +56,13 @@ namespace Molsketch {
     setContextMenuPolicy(Qt::DefaultContextMenu);
 
     setViewportUpdateMode(QGraphicsView::FullViewportUpdate);
+    // the scrollable area includes what is visible, which changes with the zoom
+    connect(this, &MolView::zoomChanged, this, [this] { if (auto molScene = this->scene()) molScene->updateSceneRect(); });
+  }
+
+  void MolView::resizeEvent(QResizeEvent *event) {
+    QGraphicsView::resizeEvent(event);
+    if (auto molScene = scene()) molScene->updateSceneRect();
   }
 
   MolView::~MolView() {}
@@ -67,26 +75,45 @@ namespace Molsketch {
   }
 
   void MolView::zoomIn() {
-    scale(SCALING_FACTOR, SCALING_FACTOR);
+    scaleView(SCALING_FACTOR);
   }
 
   void MolView::zoomOut() {
-    scale(1./SCALING_FACTOR, 1./SCALING_FACTOR);
+    scaleView(1./SCALING_FACTOR);
   }
 
   void MolView::zoomReset() {
-    resetTransform();
+    setZoom(1.);
   }
 
   void MolView::zoomFit() {
     if (!scene()) return;
-    fitInView(scene()->itemsBoundingRect(), Qt::KeepAspectRatio);
+    const QRectF content = scene()->itemsBoundingRect();
+    if (content.isEmpty()) return;
+    fitInView(content.adjusted(-10, -10, 10, 10), Qt::KeepAspectRatio);
+    const qreal fitted = zoomFactor();
+    if (fitted < minimumZoom || fitted > maximumZoom) setZoom(fitted); // clamps
+    else emit zoomChanged(fitted);
+  }
+
+  qreal MolView::zoomFactor() const {
+    return transform().m11();
   }
 
   void MolView::scaleView(qreal scaleFactor) {
-    qreal factor = transform().scale(scaleFactor, scaleFactor).mapRect(QRect(0,0,1,1)).width();
-    if (factor < 0.07 || factor > 100) return;
-    scale(scaleFactor, scaleFactor);
+    const qreal current = zoomFactor();
+    const qreal target = qBound(minimumZoom, current * scaleFactor, maximumZoom);
+    if (qFuzzyCompare(target, current)) return;
+    scale(target / current, target / current); // anchored under the mouse
+    emit zoomChanged(zoomFactor());
+  }
+
+  void MolView::setZoom(qreal factor) {
+    factor = qBound(minimumZoom, factor, maximumZoom);
+    const QPointF center = mapToScene(viewport()->rect().center());
+    setTransform(QTransform::fromScale(factor, factor));
+    centerOn(center);
+    emit zoomChanged(zoomFactor());
   }
 
   void MolView::wheelEvent(QWheelEvent *event) {

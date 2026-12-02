@@ -32,6 +32,7 @@ namespace Molsketch {
 }
 
 class ApplicationSettingsPrivate;
+class QPageLayout;
 
 class ApplicationSettings : public Molsketch::SceneSettings // TODO this doesn't seem to be such a very good idea... better have these settings independent of the scene settings
 {
@@ -55,6 +56,14 @@ public:
   QByteArray windowState() const;
   void setLastPath(const QString&);
   QString lastPath() const;
+  void setPageLayout(const QPageLayout&);
+  QPageLayout pageLayout() const;
+  void setPageFrameVisible(const bool&);
+  bool pageFrameVisible() const;
+  void setLastOpenFilter(const QString&);
+  QString getLastOpenFilter() const;
+  void setLastSaveFilter(const QString&);
+  QString getLastSaveFilter() const;
   void setAutoSaveInterval(const int&);
   int autoSaveInterval() const;
   void setObabelIfacePath(const QString&);

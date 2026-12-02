@@ -19,6 +19,7 @@
 #include "graphicsitem.h"
 
 #include "transformcommand.h"
+#include <QCoreApplication>
 #include "molscene.h"
 
 #include <QSet>
@@ -67,7 +68,7 @@ namespace Molsketch {
                                      const QTransform& trafo,
                                      const QPointF& center,
                                      QUndoCommand* parent)
-    : QUndoCommand(parent),
+    : QUndoCommand(QCoreApplication::translate("Molsketch::transformCommand", "Transform"), parent),
       d(new transformCommand::privateData(QList<graphicsItem*>() << item, trafo, center))
   {}
 
@@ -75,7 +76,7 @@ namespace Molsketch {
                                      const QTransform &trafo,
                                      const QPointF& center,
                                      QUndoCommand *parent)
-    : QUndoCommand(parent),
+    : QUndoCommand(QCoreApplication::translate("Molsketch::transformCommand", "Transform"), parent),
       d(new transformCommand::privateData(items, trafo, center))
   {}
 

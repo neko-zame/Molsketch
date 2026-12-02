@@ -18,6 +18,8 @@
  ***************************************************************************/
 
 #include "applicationsettings.h"
+#include <QPageLayout>
+#include <QPageSize>
 #include "programversion.h"
 
 #include <QFile>
@@ -94,6 +96,41 @@ QString ApplicationSettings::versionNick() const {
 
 APP_PROPERTY(ToolButtonStyle, Qt::ToolButtonStyle, ICON_STYLE)
 APP_PROPERTY(WindowSize, QSize, WINDOW_SIZE)
+APP_PROPERTY(LastOpenFilter, QString, "last-open-filter")
+
+static const char PAGE_SIZE[] = "page-size";
+static const char PAGE_ORIENTATION[] = "page-orientation";
+static const char PAGE_MARGINS[] = "page-margins-mm";
+static const char PAGE_FRAME_VISIBLE[] = "page-frame-visible";
+
+void ApplicationSettings::setPageLayout(const QPageLayout &layout) {
+  settingsFacade().setValue(PAGE_SIZE, layout.pageSize().key());
+  settingsFacade().setValue(PAGE_ORIENTATION, layout.orientation() == QPageLayout::Landscape ? "landscape" : "portrait");
+  const QMarginsF margins = layout.margins(QPageLayout::Millimeter);
+  settingsFacade().setValue(PAGE_MARGINS, QString("%1 %2 %3 %4").arg(margins.left()).arg(margins.top()).arg(margins.right()).arg(margins.bottom()));
+}
+
+QPageLayout ApplicationSettings::pageLayout() const {
+  // Default: A4 portrait with 10 mm margins
+  QPageSize size(QPageSize::A4);
+  const QString key = settingsFacade().value(PAGE_SIZE).toString();
+  for (int id = 0; id <= QPageSize::LastPageSize && !key.isEmpty(); ++id)
+    if (QPageSize::key(QPageSize::PageSizeId(id)) == key) { size = QPageSize(QPageSize::PageSizeId(id)); break; }
+  const auto orientation = settingsFacade().value(PAGE_ORIENTATION).toString() == "landscape" ? QPageLayout::Landscape : QPageLayout::Portrait;
+  QMarginsF margins(10, 10, 10, 10);
+  const QStringList values = settingsFacade().value(PAGE_MARGINS).toString().split(' ', Qt::SkipEmptyParts);
+  if (values.size() == 4) margins = QMarginsF(values[0].toDouble(), values[1].toDouble(), values[2].toDouble(), values[3].toDouble());
+  return QPageLayout(size, orientation, margins, QPageLayout::Millimeter);
+}
+
+void ApplicationSettings::setPageFrameVisible(const bool &visible) {
+  settingsFacade().setValue(PAGE_FRAME_VISIBLE, visible);
+}
+
+bool ApplicationSettings::pageFrameVisible() const {
+  return settingsFacade().value(PAGE_FRAME_VISIBLE, true).toBool();
+}
+APP_PROPERTY(LastSaveFilter, QString, "last-save-filter")
 
 PROPERTY_DEF(StringListSettingsItem, libraries)
 

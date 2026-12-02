@@ -23,10 +23,26 @@
 #include <QLibrary>
 #include <molecule.h>
 #include <QMessageBox>
+#include <QDir>
+#include "errormessage.h"
 #include <iterator>
 
-#define ENCAPSULE_OB_CALL(CALL) try { CALL } catch (...) { \
-  QMessageBox::critical(nullptr, "Error", "OpenBabel/obabeliface threw an exception. Please report to the author."); }
+// Runs a call into the OpenBabel interface; errors are reported to the user with the
+// operation that failed (OPERATION completes "OpenBabel failed while ...").
+#define ENCAPSULE_OB_CALL(OPERATION, CALL) try { CALL } \
+  catch (const std::exception &e) { reportOpenBabelError(OPERATION, QString::fromLocal8Bit(e.what()), d->openBabelInterface.fileName()); } \
+  catch (...) { reportOpenBabelError(OPERATION, QString(), d->openBabelInterface.fileName()); }
+
+static void reportOpenBabelError(const QString &operation, const QString &errorText, const QString &libraryPath) {
+  ErrorMessage::show(nullptr,
+                     OBabelIfaceLoader::tr("OpenBabel failed while %1.").arg(operation),
+                     OBabelIfaceLoader::tr("If this only happens with a particular file, it may be damaged or contain content "
+                                           "OpenBabel cannot handle; try another file format. If it happens every time, check the "
+                                           "OpenBabel settings in File > Preferences > Open Babel."),
+                     OBabelIfaceLoader::tr("Error: %1\nOpenBabel interface: %2")
+                       .arg(errorText.isEmpty() ? OBabelIfaceLoader::tr("(unknown error)") : errorText,
+                            QDir::toNativeSeparators(libraryPath)));
+}
 
 static const char BABEL_LIBDIR_VARIABLE[] = "BABEL_LIBDIR"; // TODO take from OpenBabel directly
 
@@ -103,21 +119,21 @@ QStringList toQStringList(const std::vector<std::string>& vectorOfStrings) {
 
 QStringList OBabelIfaceLoader::inputFormats () {
   Q_D (OBabelIfaceLoader);
-  ENCAPSULE_OB_CALL(if (d->inputFormats) return toQStringList(d->inputFormats());)
+  ENCAPSULE_OB_CALL(tr("listing the file formats it can read"), if (d->inputFormats) return toQStringList(d->inputFormats());)
   qWarning ("No OpenBabel formats available for input");
   return QStringList ();
 }
 
 QStringList OBabelIfaceLoader::outputFormats () {
   Q_D (OBabelIfaceLoader);
-  ENCAPSULE_OB_CALL(if (d->outputFormats) return toQStringList(d->outputFormats());)
+  ENCAPSULE_OB_CALL(tr("listing the file formats it can write"), if (d->outputFormats) return toQStringList(d->outputFormats());)
   qWarning ("No OpenBabel formats available for output");
   return QStringList ();
 }
 
 Molsketch::Molecule* OBabelIfaceLoader::loadFile (std::istream *input, const std::string &filename, qreal scaling) {
   Q_D (OBabelIfaceLoader);
-  ENCAPSULE_OB_CALL(if (d->load) return Molsketch::Molecule::fromCoreMolecule(d->load (input, filename), scaling);)
+  ENCAPSULE_OB_CALL(tr("reading the file"), if (d->load) return Molsketch::Molecule::fromCoreMolecule(d->load (input, filename), scaling);)
   qWarning ("No OpenBabel support available for loading file");
   return nullptr;
 }
@@ -129,7 +145,7 @@ bool OBabelIfaceLoader::saveFile (std::ostream *output, const std::string &filen
   auto molecules = convertContainer<std::vector<Molsketch::Core::Molecule>>(nonNullMolecules,
     [&] (auto &result, auto &original) { return result.push_back(original->toCoreMolecule(scaling)); });
   Q_D (OBabelIfaceLoader);
-  ENCAPSULE_OB_CALL(if (d->save) return d->save (output, filename, molecules, use3d ? 3 : 2, addHydrogens);)
+  ENCAPSULE_OB_CALL(tr("saving the file"), if (d->save) return d->save (output, filename, molecules, use3d ? 3 : 2, addHydrogens);)
   qWarning ("No support for saving OpenBabel available");
   return false;
 }
@@ -137,14 +153,14 @@ bool OBabelIfaceLoader::saveFile (std::ostream *output, const std::string &filen
 Molsketch::Molecule *OBabelIfaceLoader::convertInChI(const QString &InChI) {
   // TODO this should also have a scaling parameter!
   Q_D(OBabelIfaceLoader);
-  ENCAPSULE_OB_CALL(if (d->fromInChI) return Molsketch::Molecule::fromCoreMolecule(d->fromInChI(InChI.toStdString()));)
+  ENCAPSULE_OB_CALL(tr("converting an InChI to a structure"), if (d->fromInChI) return Molsketch::Molecule::fromCoreMolecule(d->fromInChI(InChI.toStdString()));)
   qWarning("No support for converting InChI available");
   return nullptr;
 }
 
 QVector<QPointF> OBabelIfaceLoader::optimizeCoordinates(const Molsketch::Molecule *molecule) {
   Q_D(OBabelIfaceLoader);
-  ENCAPSULE_OB_CALL(if (d->optimizeCoordinates)
+  ENCAPSULE_OB_CALL(tr("optimizing the structure layout"), if (d->optimizeCoordinates)
                     return convertContainer<QVector<QPointF>>
                     (d->optimizeCoordinates(molecule->toCoreMolecule()), [] (auto &container, auto &item) {
                       container.append(QPointF(item.getX(), item.getY()));

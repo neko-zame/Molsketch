@@ -44,16 +44,25 @@ namespace Molsketch {
     ~MolView();
     static MolView* createView(SettingsFacade*);
     MolScene *scene() const;
+    /** Current zoom factor (1 = 100 %, i.e. one scene unit per pixel). */
+    qreal zoomFactor() const;
+    static constexpr qreal minimumZoom = 0.05;
+    static constexpr qreal maximumZoom = 32.;
+  signals:
+    void zoomChanged(qreal factor);
   public slots:
     void zoomIn();
     void zoomOut();
     void zoomReset();
     void zoomFit();
     void scaleView(qreal scaleFactor);
+    /** Sets the zoom factor (clamped to the allowed range), keeping the view centered. */
+    void setZoom(qreal factor);
   protected:
     void wheelEvent(QWheelEvent *event) override;
     bool viewportEvent(QEvent *event) override;
     bool event(QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
   private:
     bool handlePinchGesture(QEvent *event);
   };

@@ -17,6 +17,7 @@
  *   51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.         *
  ***************************************************************************/
 #include "grid.h"
+#include <QPainter>
 #include "scenesettings.h"
 #include "settingsitem.h"
 #include <QGraphicsScene>
@@ -74,6 +75,24 @@ namespace Molsketch {
       painter->drawLine(x, rect.top(), x, rect.bottom());
     for (qreal y = getNearest(rect.top(), verticalStep) ; y < rect.bottom() ; y = getNearest(y + verticalStep, verticalStep))
         painter->drawLine(rect.left(), y, rect.right(), y);
+    painter->restore();
+  }
+
+  void Grid::draw(QPainter *painter, const QRectF &area) {
+    qreal horizontalStep = d->settings->horizontalGridSpacing()->get();
+    qreal verticalStep = d->settings->verticalGridSpacing()->get();
+    if (horizontalStep <= 0 || verticalStep <= 0) return;
+    // too dense to be useful (and expensive): skip when lines would be closer than 3 pixels
+    const qreal scale = painter->worldTransform().m11();
+    if (qMin(horizontalStep, verticalStep) * scale < 3.) return;
+    painter->save();
+    QPen pen(d->settings->gridColor()->get());
+    pen.setWidth(d->settings->gridLineWidth()->get());
+    painter->setPen(pen);
+    for (qreal x = getNearest(area.left(), horizontalStep) ; x < area.right() ; x += horizontalStep)
+      painter->drawLine(QLineF(x, area.top(), x, area.bottom()));
+    for (qreal y = getNearest(area.top(), verticalStep) ; y < area.bottom() ; y += verticalStep)
+      painter->drawLine(QLineF(area.left(), y, area.right(), y));
     painter->restore();
   }
 

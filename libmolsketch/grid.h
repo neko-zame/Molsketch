@@ -33,6 +33,8 @@ namespace Molsketch {
     virtual QPointF alignPoint(const QPointF& point);
     void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget) override;
     QRectF boundingRect() const override;
+    /** Paints the grid lines covering @p area (scene coordinates). */
+    void draw(QPainter *painter, const QRectF &area);
   private:
     class privateData;
     privateData *d;

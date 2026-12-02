@@ -24,6 +24,7 @@
 
 #include <QGraphicsScene>
 #include <QUndoCommand>
+#include <QPageLayout>
 
 #include "bond.h"
 #include "abstractxmlobject.h"
@@ -108,6 +109,20 @@ namespace Molsketch {
        * is computed only once per rendering pass. */
       QList<Bond *> bonds() const;
 
+      /** Bounding rectangle of the drawing (molecules, arrows, text, frames; no helper items). */
+      QRectF contentRect() const;
+
+      /** Real size of one scene unit: a bond of the default bond length is 5.08 mm
+       * (14.4 pt) long, as in the ACS document style. */
+      qreal millimetersPerUnit() const;
+      /** The page (paper) in scene units, centered at the origin. */
+      QRectF pageRect() const;
+      /** The printable part of the page (inside the margins) in scene units. */
+      QRectF printableRect() const;
+      QPageLayout pageLayout() const;
+      void setPageLayout(const QPageLayout &layout);
+      bool pageFrameVisible() const;
+
     signals:
       void copyAvailable(bool);
       void pasteAvailable(bool);
@@ -126,6 +141,9 @@ namespace Molsketch {
       void selectAll();
       void setGrid(bool on = true);
       void clipboardChanged();
+      void setPageFrameVisible(bool visible);
+      /** Fits the scrollable area to the drawing (plus some room around it), the page and the visible area. */
+      void updateSceneRect();
 
 
 #ifdef QT_DEBUG

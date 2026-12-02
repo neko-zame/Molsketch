@@ -33,6 +33,7 @@
 #define commands_H
 
 #include <QUndoCommand>
+#include <QCoreApplication>
 #include <QPointF>
 #include <functional>
 
@@ -78,7 +79,7 @@ namespace Molsketch {
       explicit Command(const QString& text = "", QUndoCommand* parent = 0)
         : Command(nullptr, text, parent) {}
       explicit Command(ItemType* item, const QString& text = "", QUndoCommand* parent = 0)
-        : QUndoCommand(text, parent), item(item) {}
+        : QUndoCommand(text.isEmpty() ? QCoreApplication::translate("Molsketch::Commands", "Edit") : text, parent), item(item) {} // never show an empty entry in the edit history
       void undo() override { redo(); }
       int id() const override { return CommandId; }
       bool mergeWith(const QUndoCommand *other) override {

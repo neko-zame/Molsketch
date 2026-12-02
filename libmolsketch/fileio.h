@@ -52,7 +52,8 @@ class abstractXmlObject;
 /**
  * Read file @p fileName in native fomat *.msk to @p scene.
  */
-  void readMskFile(const QString &fileName, MolScene *scene);
+  /** Reads a Molsketch file into the scene. Returns an empty string on success, otherwise a description of the problem. */
+  QString readMskFile(const QString &fileName, MolScene *scene);
 /**
  * Read file @p fileName in native *.msk or *.msm format and @return all
  * molecules contained therein.

@@ -61,11 +61,11 @@ namespace Molsketch
     return true;
   }
 
-  void readMskFile(const QString &fileName, MolScene *scene) // TODO this should be a static member of MolScene and create the scene from the file
+  QString readMskFile(const QString &fileName, MolScene *scene) // TODO this should be a static member of MolScene and create the scene from the file
   {
     QFile file(fileName);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-      return;
+      return file.errorString();
 
     QXmlStreamReader xml(&file);
     while (xml.name().toString() != scene->xmlName()
@@ -73,6 +73,8 @@ namespace Molsketch
            && xml.name().toString() != Molecule::xmlClassName() // TODO extract
            && !xml.atEnd()) // TODO div is only for old versions
       xml.readNext() ;
+    if (xml.atEnd() && !xml.hasError())
+      return QObject::tr("The file does not contain a Molsketch drawing.");
     if (!xml.atEnd()) {
       if (xml.name().toString() == scene->xmlName() || xml.name().toString() == "div") xml >> *scene ;
       if (xml.name().toString() == Molecule::xmlClassName()) {
@@ -84,7 +86,9 @@ namespace Molsketch
     if (xml.hasError()) {
       qDebug() << "ERROR while reading " << fileName;
       qDebug() << xml.errorString();
+      return QObject::tr("%1 (line %2, column %3)").arg(xml.errorString()).arg(xml.lineNumber()).arg(xml.columnNumber());
     }
+    return QString();
   }
 
   bool exportFile(const QString &fileName, MolScene * scene, const qreal &scaling) // TODO make part of scene
@@ -111,9 +115,25 @@ namespace Molsketch
     QList<QGraphicsItem*> selList(scene->selectedItems());
     scene->clearSelection();
 
-    // Rendering on the printer
-    QRectF rect(scene->itemsBoundingRect());
-    scene->render(&painter, printer.pageRect(QPrinter::Point), rect); // TODO the scene rect is actually usually too large
+    // Print what the page frame shows, at real size (a default-length bond is 5.08 mm, ACS style).
+    // If the drawing does not fit on the page, it is moved onto the page, and scaled down if needed.
+    const QRectF page = scene->pageRect();
+    const QRectF printable = scene->printableRect();
+    const QRectF content = scene->contentRect();
+    QRectF source = page;
+    if (!content.isEmpty() && !printable.contains(content)) {
+      if (content.width() <= printable.width() && content.height() <= printable.height()) {
+        source.translate(content.center() - printable.center()); // fits: just center it on the page
+      } else {
+        const qreal factor = qMax(content.width() / printable.width(), content.height() / printable.height());
+        source = QRectF(QPointF(), page.size() * factor);
+        source.moveCenter(content.center() + (page.center() - printable.center()) * factor);
+      }
+    }
+    // The whole sheet of paper, in the painter's coordinates (whose origin is the printable area unless "full page")
+    QRectF target = printer.paperRect(QPrinter::DevicePixel);
+    if (!printer.fullPage()) target.translate(-printer.pageRect(QPrinter::DevicePixel).topLeft());
+    scene->render(&painter, target, source, Qt::KeepAspectRatio);
 
     // Restore selection
     foreach(QGraphicsItem* item, selList) item->setSelected(true);

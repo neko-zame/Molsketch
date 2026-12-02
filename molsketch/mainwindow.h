@@ -86,6 +86,8 @@ private slots:
   bool exportDoc();
   /** Prints the current document. */
   bool print();
+  /** Lets the user choose paper size, orientation and margins. */
+  void pageSetup();
 
   void cleanChanged(bool clean);
 
