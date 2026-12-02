@@ -199,30 +199,6 @@
            <property name="verticalSpacing">
             <number>20</number>
            </property>
-           <item row="0" column="0">
-            <widget class="QLabel" name="labelDefaultFileType">
-             <property name="text">
-              <string>Default file type</string>
-             </property>
-             <property name="buddy">
-              <cstring>comboBoxFileType</cstring>
-             </property>
-            </widget>
-           </item>
-           <item row="0" column="1">
-            <widget class="QComboBox" name="comboBoxFileType">
-             <item>
-              <property name="text">
-               <string>MDL (*.mdl)</string>
-              </property>
-             </item>
-             <item>
-              <property name="text">
-               <string>Chemical Markup Language (*.cml)</string>
-              </property>
-             </item>
-            </widget>
-           </item>
            <item row="1" column="0">
             <widget class="QLabel" name="pixelScalingFactorLabel">
              <property name="text">
@@ -275,7 +251,7 @@
            <item row="3" column="0">
             <widget class="QLabel" name="mouseWheelLabel">
              <property name="text">
-              <string>Use &amp;mouse wheel to...</string>
+              <string>Use Alt + &amp;mouse wheel to...</string>
              </property>
              <property name="alignment">
               <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignVCenter</set>
@@ -290,14 +266,14 @@
              <item>
               <widget class="QRadioButton" name="mouseWheelZoom">
                <property name="text">
-                <string>&amp;zoom</string>
+                <string>&amp;scroll</string>
                </property>
               </widget>
              </item>
              <item>
               <widget class="QRadioButton" name="mouseWheelCycleTools">
                <property name="text">
-                <string>c&amp;ycle tools</string>
+                <string>c&amp;ycle tool options</string>
                </property>
               </widget>
              </item>
@@ -536,7 +512,6 @@
  </widget>
  <tabstops>
   <tabstop>listWidget</tabstop>
-  <tabstop>comboBoxFileType</tabstop>
   <tabstop>pixelScalingFactor</tabstop>
   <tabstop>spinBoxAutoSave</tabstop>
   <tabstop>mouseWheelZoom</tabstop>

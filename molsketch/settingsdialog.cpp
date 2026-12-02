@@ -79,8 +79,9 @@ void SettingsDialog::setInitialValues()
   ui.pixelScalingFactor->setValue(settings->pixelScalingFactor());
 
   Molsketch::SceneSettings::MouseWheelMode mouseWheelForTools = settings->getMouseWheelMode();
-  ui.mouseWheelCycleTools->setChecked(Molsketch::SceneSettings::CycleTools == mouseWheelForTools);
-  ui.mouseWheelCycleTools->setChecked(Molsketch::SceneSettings::Zoom == mouseWheelForTools);
+  // Unset behaves like cycling tools (see MolScene::cyclingByMouseWheelEnaled())
+  ui.mouseWheelCycleTools->setChecked(Molsketch::SceneSettings::Zoom != mouseWheelForTools);
+  ui.mouseWheelZoom->setChecked(Molsketch::SceneSettings::Zoom == mouseWheelForTools);
 
   ui.libraries->clear();
   ui.libraries->addItems(settings->libraries()->get());

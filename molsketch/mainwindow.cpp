@@ -260,38 +260,19 @@ bool MainWindow::save()
 bool MainWindow::autoSave()
 {
   if(!isWindowModified()) return true;
-  QFileInfo fileName(windowFilePath());
-
-
-  if (!fileName.exists())
-    fileName.setFile(QDir::homePath() + tr("/untitled.backup.msk"));
-  else
-    fileName.setFile(fileName.path() + fileName.baseName() +  ".backup." + fileName.completeSuffix());
-  // And save the file
-  if (fileName.suffix() == "msk") {
-    bool saved = writeMskFile(fileName.absoluteFilePath(), m_molView->scene());
-    statusBar()->showMessage(saved ? tr("Document autosaved") : tr("Autosave failed!"));
-    return saved;
-  } else {
-    bool threeD = QMessageBox::question(this, tr("Save as 3D?"), tr("Save as three dimensional coordinates?")) == QMessageBox::Yes; // TODO not in autosave!
-    auto scene = m_molView->scene();
-    std::ofstream output(fileName.absoluteFilePath().toStdString());
-    if (!output.is_open()) {
-      statusBar()->showMessage(tr("Autosave failed! Could not open file '%1'.").arg(fileName.absoluteFilePath()), 10000);
-      return false;
-    }
-    if (!obabelLoader->saveFile(&output,
-                                fileName.fileName().toStdString(),
-                                scene->molecules(),
-                                threeD,
-                                scene->settings()->autoAddHydrogen(),
-                                scene->settings()->bondLength()->get())) {
-      statusBar()->showMessage(tr("Autosave failed! OpenBabel unavailable."), 10000);
-      return false ;
-    }
-  }
-  statusBar()->showMessage(tr("Document autosaved"), 10000);
-  return true;
+  // The backup is always written in Molsketch's own format, next to the document
+  // (e.g. "drawing.backup.msk"), or as "untitled.backup.msk" in the home folder.
+  // This keeps everything in the drawing (arrows, text, ...), does not need
+  // OpenBabel, and never interrupts the user with questions.
+  const QFileInfo document(windowFilePath());
+  const QString backupFile = document.exists()
+      ? QDir(document.absolutePath()).filePath(document.completeBaseName() + ".backup.msk")
+      : QDir::home().filePath("untitled.backup.msk");
+  const bool saved = writeMskFile(backupFile, m_molView->scene());
+  statusBar()->showMessage(saved ? tr("Document autosaved")
+                                 : tr("Autosave failed! Could not write '%1'.").arg(QDir::toNativeSeparators(backupFile)),
+                           10000);
+  return saved;
 }
 
 bool MainWindow::saveAs() {
@@ -439,7 +420,7 @@ void MainWindow::createFileMenuAndToolBar() {
   fileMenu->addSeparator();
   fileMenu->addActions({ exportAction, printAction });
   fileMenu->addSeparator();
-  fileMenu->addAction(ActionContainer::generateAction("preferences-system", ":icons/preferences-system.svg", tr("Pre&ferences..."), tr("Ctrl+F"), tr("Edit your preferences"), this, &MainWindow::editPreferences)
+  fileMenu->addAction(ActionContainer::generateAction("preferences-system", ":icons/preferences-system.svg", tr("Pre&ferences..."), "Ctrl+,", tr("Edit your preferences"), this, &MainWindow::editPreferences)
         );
   fileMenu->addSeparator();
   fileMenu->addAction(ActionContainer::generateAction("application-exit", ":icons/application-exit.svg", tr("E&xit"), tr("Ctrl+Q"), tr("Exit the application"), this, &MainWindow::close));

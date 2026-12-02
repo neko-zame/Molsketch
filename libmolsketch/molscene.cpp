@@ -432,21 +432,10 @@ namespace Molsketch {
 
   bool MolScene::cyclingByMouseWheelEnaled() const
   {
-    if (d->settings->getMouseWheelMode() == SceneSettings::Unset) {
-      QMessageBox promptForMouseWheelUsage;
-      promptForMouseWheelUsage.setWindowTitle(tr("Mouse wheel configuration"));
-      promptForMouseWheelUsage.setText(tr("Mouse wheel use has not been configured."
-                                          "Should the wheel be used to zoom, "
-                                          "or to cycle tool settings?"));
-      QAbstractButton *zoomButton = promptForMouseWheelUsage.addButton(tr("Use to zoom"), QMessageBox::YesRole);
-      QAbstractButton *cycleButton = promptForMouseWheelUsage.addButton(tr("Use to cycle tool options"), QMessageBox::NoRole);
-      promptForMouseWheelUsage.exec();
-      if (promptForMouseWheelUsage.clickedButton() == zoomButton)
-        d->settings->setMouseWheelMode(SceneSettings::Zoom);
-      if (promptForMouseWheelUsage.clickedButton() == cycleButton)
-        d->settings->setMouseWheelMode(SceneSettings::CycleTools);
-    }
-    return d->settings->getMouseWheelMode() == SceneSettings::CycleTools;
+    // Wheel events only reach the scene with Alt pressed (plain wheel pans, Ctrl+wheel
+    // zooms; see MolView). Cycle tool options unless explicitly configured otherwise,
+    // instead of interrupting the user with a configuration prompt.
+    return d->settings->getMouseWheelMode() != SceneSettings::Zoom;
   }
 
   void MolScene::setGrid(bool on)

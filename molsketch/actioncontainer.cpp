@@ -62,22 +62,22 @@ struct ActionContainerPrivate {
 
   void createZoomActions(Molsketch::MolView *view) {
     zoomInAction = new QAction(QIcon::fromTheme("zoom-in", QIcon(":icons/zoom-in.svg")),QObject::tr("Zoom &In"), view);
-    zoomInAction->setShortcut(QObject::tr("Ctrl++"));
+    zoomInAction->setShortcuts(QKeySequence::ZoomIn);
     zoomInAction->setStatusTip(QObject::tr("Zoom in on the canvas"));
     QObject::connect(zoomInAction, &QAction::triggered, view, &Molsketch::MolView::zoomIn);
 
     zoomOutAction = new QAction(QIcon::fromTheme("zoom-out", QIcon(":icons/zoom-out.svg")),QObject::tr("Zoom &Out"), view);
-    zoomOutAction->setShortcut(QObject::tr("Ctrl+-"));
+    zoomOutAction->setShortcuts(QKeySequence::ZoomOut);
     zoomOutAction->setStatusTip(QObject::tr("Zoom out on the canvas"));
     QObject::connect(zoomOutAction, &QAction::triggered, view, &Molsketch::MolView::zoomOut);
 
     zoomResetAction = new QAction(QIcon::fromTheme("zoom-original", QIcon(":icons/zoom-original.svg")),QObject::tr("Zoom &Reset"), view);
-    zoomResetAction->setShortcut(QObject::tr("Ctrl+="));
+    zoomResetAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_0)); // like web browsers
     zoomResetAction->setStatusTip(QObject::tr("Reset the zoom level"));
     QObject::connect(zoomResetAction, &QAction::triggered, view, &Molsketch::MolView::zoomReset);
 
     zoomFitAction = new QAction(QIcon::fromTheme("zoom-fit-best", QIcon(":icons/zoom-fit-best.svg")),QObject::tr("Zoom &Fit"), view);
-    zoomFitAction->setShortcut(QObject::tr("Ctrl+*"));
+    zoomFitAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_9));
     zoomFitAction->setStatusTip(QObject::tr("Fit to screen"));
     QObject::connect(zoomFitAction, &QAction::triggered, view, &Molsketch::MolView::zoomFit);
   }
@@ -85,34 +85,34 @@ struct ActionContainerPrivate {
   void createEditActions(Molsketch::MolScene *scene) {
     undoAction = scene->stack()->createUndoAction(scene);
     undoAction->setIcon(QIcon::fromTheme("edit-undo", QIcon(":icons/edit-undo.svg")));
-    undoAction->setShortcut(QObject::tr("Ctrl+Z"));
+    undoAction->setShortcuts(QKeySequence::Undo);
     undoAction->setStatusTip(QObject::tr("Undo the last action"));
 
     redoAction = scene->stack()->createRedoAction(scene);
     redoAction->setIcon(QIcon::fromTheme("edit-redo", QIcon(":icons/edit-redo.svg")));
-    redoAction->setShortcut(QObject::tr("Ctrl+Shift+Z"));
+    redoAction->setShortcuts(QKeySequence::Redo); // Ctrl+Y on Windows, Ctrl+Shift+Z elsewhere
     redoAction->setStatusTip(QObject::tr("Redo the last action"));
 
     cutAction = new QAction(QIcon::fromTheme("edit-cut", QIcon(":icons/edit-cut.svg")), QObject::tr("Cu&t"), scene);
-    cutAction->setShortcut(QObject::tr("Ctrl+X"));
+    cutAction->setShortcuts(QKeySequence::Cut);
     cutAction->setStatusTip(QObject::tr("Cut the current selection's contents to the clipboard"));
     cutAction->setEnabled(false);
     QObject::connect(cutAction, &QAction::triggered, scene, &Molsketch::MolScene::cut);
 
     copyAction = new QAction(QIcon::fromTheme("edit-copy", QIcon(":icons/edit-copy.svg")), QObject::tr("&Copy"), scene);
-    copyAction->setShortcut(QObject::tr("Ctrl+C"));
+    copyAction->setShortcuts(QKeySequence::Copy);
     copyAction->setStatusTip(QObject::tr("Copy the current selection's contents to the clipboard"));
     copyAction->setEnabled(false);
     QObject::connect(copyAction, &QAction::triggered, scene, &Molsketch::MolScene::copy);
 
     pasteAction = new QAction(QIcon::fromTheme("edit-paste", QIcon(":icons/edit-paste.svg")), QObject::tr("&Paste"), scene);
-    pasteAction->setShortcut(QObject::tr("Ctrl+V"));
+    pasteAction->setShortcuts(QKeySequence::Paste);
     pasteAction->setStatusTip(QObject::tr("Paste the clipboard's contents into the current selection"));
     pasteAction->setEnabled(false);
     QObject::connect(pasteAction, &QAction::triggered, scene, &Molsketch::MolScene::paste);
 
     selectAllAction = new QAction(QIcon::fromTheme("edit-select-all", QIcon(":icons/edit-select-all.svg")), QObject::tr("&Select all"), scene);
-    selectAllAction->setShortcut(QObject::tr("Ctrl+A"));
+    selectAllAction->setShortcuts(QKeySequence::SelectAll);
     selectAllAction->setStatusTip(QObject::tr("Selects all elements on the scene"));
     QObject::connect(selectAllAction, &QAction::triggered, scene, &Molsketch::MolScene::selectAll);
 

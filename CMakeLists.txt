@@ -53,8 +53,18 @@ add_definitions(-DOBABEL_IFACE_LOCATION="${MSK_INSTALL_LIBS}/${OBABEL_IFACE_NAME
 
 set(CMAKE_INSTALL_PREFIX ${MSK_PREFIX})
 
+# Build type: respect -DCMAKE_BUILD_TYPE; default to Release (Debug when building tests).
+# Debug builds show developer-only UI (e.g. the "debug scene" button) and verbose logging.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  if(MSK_BUILD_TESTS)
+    set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
+  else(MSK_BUILD_TESTS)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+  endif(MSK_BUILD_TESTS)
+endif()
+message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
+
 ################ Adding subdirs
-set(CMAKE_BUILD_TYPE Debug)
 add_subdirectory(libmskcore)
 add_subdirectory(libmolsketch)
 if (MSK_OBABELIFACE)
@@ -63,6 +73,4 @@ endif (MSK_OBABELIFACE)
 add_subdirectory(molsketch)
 if (MSK_BUILD_TESTS)
     add_subdirectory(tests)
-else (MSK_BUILD_TESTS)
-    set(CMAKE_BUILD_TYPE MinSizeRel)
 endif(MSK_BUILD_TESTS)
