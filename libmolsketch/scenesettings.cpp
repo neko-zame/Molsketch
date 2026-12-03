@@ -23,6 +23,8 @@
 #include "scenesettings.h"
 #include "settingsfacade.h"
 #include "settingsitem.h"
+#include <QGuiApplication>
+#include <QFont>
 
 Q_DECLARE_METATYPE(Molsketch::SceneSettings::MouseWheelMode)
 
@@ -52,6 +54,10 @@ namespace Molsketch {
   static const char FRAME_LINE_WIDTH[] = "frame-line-width";
   static const char LONE_PAIRS_VISIBLE[] = "lone-pairs-visible";
   static const char SHOW_TERMINAL_METHYLS[] = "show-terminal-methyls";
+  static const char ATOM_FONT_REAL_SIZE[] = "atom-font-real-size";
+
+  static const qreal ACS_BOND_LENGTH_POINTS = 14.4;
+  static const qreal LEGACY_SCREEN_PIXELS_PER_POINT = 96. / 72.; // earlier versions drew point sizes at screen resolution
 
   class SceneSettingsPrivate {
     Q_DISABLE_COPY(SceneSettingsPrivate)
@@ -78,7 +84,8 @@ namespace Molsketch {
     *chargeVisible,
     *autoAddHydrogen,
     *lonePairsVisible,
-    *showTerminalMethyls;
+    *showTerminalMethyls,
+    *atomFontRealSize;
 
     ColorSettingsItem *gridColor,
     *defaultColor;
@@ -107,7 +114,18 @@ namespace Molsketch {
       : settingsFacade(facade),
         parent(parent)
     {
-      atomFont = initializeSetting<FontSettingsItem, QFont>(ATOM_FONT, QFont());
+      // Settings of an earlier version: convert the atom font to a real size. If it is still the
+      // automatic default (the system's UI font), switch to the recommended (ACS) font instead.
+      if (settingsFacade->value(ATOM_FONT).isValid() && !settingsFacade->value(ATOM_FONT_REAL_SIZE).isValid()) {
+        const QFont stored = settingsFacade->value(ATOM_FONT).value<QFont>();
+        const bool automaticDefault = qGuiApp && stored.family() == QGuiApplication::font().family();
+        const qreal bondLength = settingsFacade->value(BOND_LENGTH).isValid() ? settingsFacade->value(BOND_LENGTH).toDouble() : 40.;
+        settingsFacade->setValue(ATOM_FONT, automaticDefault ? SceneSettings::defaultAtomFont()
+                                                             : SceneSettings::legacyAtomFontToRealSize(stored, bondLength));
+        settingsFacade->setValue(ATOM_FONT_REAL_SIZE, true);
+      }
+      atomFont = initializeSetting<FontSettingsItem, QFont>(ATOM_FONT, SceneSettings::defaultAtomFont());
+      atomFontRealSize = initializeBoolSetting(ATOM_FONT_REAL_SIZE, true);
       arrowWidth = initializeDoubleSetting(ARROW_WIDTH, 1.5);
       arrowTipWidth = initializeDoubleSetting(ARROW_TIP_WIDTH, 10);
       autoAddHydrogen = initializeBoolSetting(AUTO_ADD_HYDROGEN, true);
@@ -198,6 +216,35 @@ namespace Molsketch {
   BOOL_PROPERTY_DEF(autoAddHydrogen)
   BOOL_PROPERTY_DEF(lonePairsVisible)
   BOOL_PROPERTY_DEF(showTerminalMethyls)
+  BOOL_PROPERTY_DEF(atomFontRealSize)
+
+  QFont SceneSettings::defaultAtomFont() {
+    QFont font("Arial");
+    font.setFamilies({"Arial", "Helvetica", "Liberation Sans", "Arimo", "Nimbus Sans", "DejaVu Sans"});
+    font.setStyleHint(QFont::SansSerif);
+    font.setPointSizeF(10);
+    return font;
+  }
+
+  qreal SceneSettings::fontSizeInSceneUnits(qreal points, qreal bondLength) {
+    return points * (bondLength > 0 ? bondLength : 40.) / ACS_BOND_LENGTH_POINTS;
+  }
+
+  QFont SceneSettings::legacyAtomFontToRealSize(QFont font, qreal bondLength) {
+    if (font.pointSizeF() > 0) // keep the size relative to the bonds: screen pixels -> real points
+      font.setPointSizeF(font.pointSizeF() * LEGACY_SCREEN_PIXELS_PER_POINT * ACS_BOND_LENGTH_POINTS / (bondLength > 0 ? bondLength : 40.));
+    return font;
+  }
+
+  void SceneSettings::beginReadingDocument() {
+    atomFontRealSize()->set(false); // documents of earlier versions do not contain this setting
+  }
+
+  void SceneSettings::finishReadingDocument() {
+    if (atomFontRealSize()->get()) return;
+    atomFont()->set(legacyAtomFontToRealSize(atomFont()->get(), bondLength()->get()));
+    atomFontRealSize()->set(true);
+  }
 
 #define REAL_PROPERTY_DEF(NAME) \
   const DoubleSettingsItem* SceneSettings::NAME() const { return d_ptr->NAME; } \

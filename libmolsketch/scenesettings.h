@@ -58,6 +58,9 @@ namespace Molsketch {
     BOOL_PROPERTY_DECL(autoAddHydrogen)
     BOOL_PROPERTY_DECL(lonePairsVisible)
     BOOL_PROPERTY_DECL(showTerminalMethyls)
+    /** true: the atom font size is a real size in points, on the ACS scale (a default-length
+     * bond is 14.4 pt). Documents from earlier versions used screen points instead. */
+    BOOL_PROPERTY_DECL(atomFontRealSize)
 
 #define REAL_PROPERTY_DECL(NAME) \
   const DoubleSettingsItem* NAME() const; \
@@ -85,6 +88,18 @@ namespace Molsketch {
     PROPERTY_DECL(ColorSettingsItem, gridColor)
     PROPERTY_DECL(ColorSettingsItem, defaultColor)
     PROPERTY_DECL(FontSettingsItem, atomFont)
+
+    /** Default atom label font, as recommended by the ACS style: Arial (or Helvetica) 10 pt. */
+    static QFont defaultAtomFont();
+    /** Size of a font in scene units: font points are real points on the ACS scale, where a
+     * default-length bond (bondLength scene units) is 14.4 pt long. */
+    static qreal fontSizeInSceneUnits(qreal points, qreal bondLength);
+    /** Converts an atom font of an earlier version (screen points) to a real size, keeping its look. */
+    static QFont legacyAtomFontToRealSize(QFont font, qreal bondLength);
+    /** To be called before reading a document; afterwards, finishReadingDocument() converts
+     * atom fonts of documents from earlier versions. */
+    void beginReadingDocument();
+    void finishReadingDocument();
 
     enum MouseWheelMode { // TODO migrate this. This is not actually part of the scene settings, but rather the application settings
       Unset,

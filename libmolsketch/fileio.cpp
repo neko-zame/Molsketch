@@ -22,6 +22,7 @@
 #include <QtSvg>
 
 #include "fileio.h"
+#include "scenesettings.h"
 #include "atom.h"
 #include "bond.h"
 #include "molecule.h"
@@ -76,7 +77,11 @@ namespace Molsketch
     if (xml.atEnd() && !xml.hasError())
       return QObject::tr("The file does not contain a Molsketch drawing.");
     if (!xml.atEnd()) {
-      if (xml.name().toString() == scene->xmlName() || xml.name().toString() == "div") xml >> *scene ;
+      if (xml.name().toString() == scene->xmlName() || xml.name().toString() == "div") {
+        scene->settings()->beginReadingDocument();
+        xml >> *scene ;
+        scene->settings()->finishReadingDocument();
+      }
       if (xml.name().toString() == Molecule::xmlClassName()) {
         auto molecule = new Molecule;
         xml >> *molecule;

@@ -205,7 +205,11 @@ namespace Molsketch {
   {
     // The scrollable area follows the drawing (see updateSceneRect()) instead of a fixed 10000x10000 area
     connect(this, &QGraphicsScene::changed, this, &MolScene::updateSceneRect);
-    connect(d->settings->bondLength(), &DoubleSettingsItem::updated, this, [this] { update(); updateSceneRect(); }); // page size depends on it
+    // Atom labels depend on the atom font and (for their size) on the bond length: regenerate them on changes,
+    // e.g. when a document's settings are read or the font is changed in the properties
+    auto refreshLabels = [this] { for (auto atom : atoms()) atom->updateLabel(); };
+    connect(d->settings->atomFont(), &FontSettingsItem::updated, this, refreshLabels);
+    connect(d->settings->bondLength(), &DoubleSettingsItem::updated, this, [this, refreshLabels] { refreshLabels(); update(); updateSceneRect(); }); // page size depends on it
     updateSceneRect();
     connect(this, &MolScene::selectionChanged, this, &MolScene::selectionSlot);
     connect(QApplication::clipboard(), &QClipboard::dataChanged, this, &MolScene::clipboardChanged);

@@ -104,11 +104,13 @@ namespace Molsketch {
 
   QFont Atom::getSymbolFont() const
   {
-    QFont symbolFont;
     MolScene *sc = qobject_cast<MolScene*>(scene());
-    if (sc) symbolFont = sc->settings()->atomFont()->get();
-    if (symbolFont.pointSizeF() > 0)
-      symbolFont.setPointSizeF(symbolFont.pointSizeF() * relativeWidth());
+    QFont symbolFont = sc ? sc->settings()->atomFont()->get() : SceneSettings::defaultAtomFont();
+    // Use a size in scene units (pixel size) rather than points: point sizes are converted with the
+    // output device's resolution, so labels came out at different sizes on screen, in SVG and in print.
+    const qreal bondLength = sc ? sc->settings()->bondLength()->get() : 40.;
+    const qreal points = (symbolFont.pointSizeF() > 0 ? symbolFont.pointSizeF() : 10.) * relativeWidth();
+    symbolFont.setPixelSize(qMax(1, qRound(SceneSettings::fontSizeInSceneUnits(points, bondLength))));
     return symbolFont;
   }
 

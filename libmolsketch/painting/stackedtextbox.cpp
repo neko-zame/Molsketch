@@ -25,7 +25,8 @@
 namespace Molsketch {
 
   QFont getSmallFont(QFont originalFont) {
-    originalFont.setPointSizeF(originalFont.pointSizeF() * 0.6);
+    if (originalFont.pixelSize() > 0) originalFont.setPixelSize(qMax(1, qRound(originalFont.pixelSize() * 0.6)));
+    else originalFont.setPointSizeF(originalFont.pointSizeF() * 0.6);
     return originalFont;
   }
 
@@ -55,9 +56,11 @@ namespace Molsketch {
   }
 
   QRectF StackedTextBox::boundingRect() const {
-    // TODO consider tight bounding box
-    return metrics.boundingRect(bottomText).translated(0, shiftDown) |
+    // Advance width horizontally (see RegularTextBox::boundingRect()), ink extent vertically
+    const QRectF ink = metrics.boundingRect(bottomText).translated(0, shiftDown) |
         metrics.boundingRect(topText).translated(0, shiftUp);
+    const qreal width = qMax(metrics.horizontalAdvance(bottomText), metrics.horizontalAdvance(topText));
+    return QRectF(0, ink.top(), width, ink.height());
   }
 
   bool StackedTextBox::preferredCenter() const {

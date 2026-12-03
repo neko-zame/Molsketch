@@ -31,8 +31,11 @@ namespace Molsketch {
     : TextBox(font), text(text) {}
 
   QRectF RegularTextBox::boundingRect() const {
-    // TODO consider tightBoundingRect() (possibly selectable by user)
-    return metrics.boundingRect(text);
+    // Horizontally, use the advance width (including the font's side bearings), like normal
+    // text layout: with the ink extent only, neighboring boxes ("C", "H", "3") touched each other.
+    // Vertically, keep the ink extent (used e.g. to end bonds close to the label).
+    const QRectF ink = metrics.boundingRect(text);
+    return QRectF(0, ink.top(), metrics.horizontalAdvance(text), ink.height());
   }
 
   void RegularTextBox::paint(QPainter *painter) const {
